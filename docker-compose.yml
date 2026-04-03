@@ -1,0 +1,19 @@
+services:
+  backend:
+    build: ./guestbook-server
+    container_name: guestbook-backend
+    # Give the container access to USB devices for the printer
+    privileged: true
+    volumes:
+      - /dev/bus/usb:/dev/bus/usb
+      - ./printed:/app/printed
+    restart: always
+
+  frontend:
+    build: ./guestbook-ui
+    container_name: guestbook-ui
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: always
