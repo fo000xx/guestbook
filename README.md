@@ -1,7 +1,10 @@
-a guestbook that visitors to our home can add to.
-Entries will be sent to a heat printer hooked up to a raspberry pi that will print the drawing.
+A guestbook for visitors to our home. Images are saved locally on the raspberry pi and also printed using a heat printer.
 
-FE react.
-Backend in rust.
+The guestbook "server" is written in rust using the escpos-rs library: `https://github.com/fabienbellanger/escpos-rs`. It's sent to a raspberry pi hooked up to an Epson TM-T88IV thermal printer.
 
-readme to be fleshed out once project has started taking shape.
+guestbook-server is compiled using cross.
+
+guestbook-ui is AI generated.
+
+- [ ] Support apostrophe's in submitted names
+- [ ] Add handling to remove spaces from saved filenames

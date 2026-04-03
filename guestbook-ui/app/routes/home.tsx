@@ -1,168 +1,125 @@
-import { useRef, useState, useEffect } from "react";
+import { useEffect, useState, useRef } from "react";
+import { useFetcher } from "react-router";
+import { useCanvas } from "~/hooks/useCanvas";
 import type { Route } from "./+types/home";
 
-export function loader() {
-  return { name: "React Router" };
+export async function clientAction({ request }: Route.ClientActionArgs) {
+  const formData = await request.formData();
+  const image = formData.get("image") as string;
+  const name = formData.get("name") as string;
+  
+  if (!image) return { ok: false, message: "No image data found." };
+  if (!name) return { ok: false, message: "Please enter your name." };
+
+  try {
+    const response = await fetch("/api/submit-drawing", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        image,
+        name,
+        timestamp: new Date().toISOString(),
+      }),
+    });
+
+    if (response.ok) {
+      return { ok: true };
+    } else {
+      return { ok: false, message: "Failed to submit drawing. Please try again." };
+    }
+  } catch (error) {
+    console.error("Error submitting drawing:", error);
+    return { ok: false, message: "Error connecting to the backend." };
+  }
 }
 
 export default function Home() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [isDrawing, setIsDrawing] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const fetcher = useFetcher<typeof clientAction>();
+  const { canvasRef, clearCanvas, drawingHandlers } = useCanvas();
+  const [name, setName] = useState("");
+  
+  // Track if we've already handled the result of the submission
+  const hasAlertedRef = useRef(false);
+
+  const isSubmitting = fetcher.state !== "idle";
+
+  // When we start submitting, reset the "hasAlerted" flag
+  useEffect(() => {
+    if (isSubmitting) {
+      hasAlertedRef.current = false;
+    }
+  }, [isSubmitting]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    // Only fire if the fetcher is back to idle, has data, and we haven't alerted yet
+    if (fetcher.state === "idle" && fetcher.data && !hasAlertedRef.current) {
+      hasAlertedRef.current = true; // Mark as handled immediately
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    ctx.lineWidth = 3;
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "#000000";
-  }, []);
-
-  const getCoordinates = (
-    e:
-      | React.MouseEvent<HTMLCanvasElement>
-      | React.TouchEvent<HTMLCanvasElement>,
-  ) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return { x: 0, y: 0 };
-
-    const rect = canvas.getBoundingClientRect();
-
-    if ("touches" in e) {
-      return {
-        x: e.touches[0].clientX - rect.left,
-        y: e.touches[0].clientY - rect.top,
-      };
-    } else {
-      return {
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
-      };
-    }
-  };
-
-  const startDrawing = (
-    e:
-      | React.MouseEvent<HTMLCanvasElement>
-      | React.TouchEvent<HTMLCanvasElement>,
-  ) => {
-    e.preventDefault();
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const { x, y } = getCoordinates(e);
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    setIsDrawing(true);
-  };
-
-  const draw = (
-    e:
-      | React.MouseEvent<HTMLCanvasElement>
-      | React.TouchEvent<HTMLCanvasElement>,
-  ) => {
-    e.preventDefault();
-    if (!isDrawing) return;
-
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const { x, y } = getCoordinates(e);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-  };
-
-  const stopDrawing = () => {
-    setIsDrawing(false);
-  };
-
-  const clearCanvas = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-  };
-
-  const submitDrawing = async () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    // Convert canvas to base64 image
-    const imageData = canvas.toDataURL("image/png");
-
-    setIsSubmitting(true);
-
-    try {
-      const response = await fetch("http://localhost:3000/api/submit-drawing", {
-        method: "POST", // Add this
-        headers: {
-          "Content-Type": "application/json", // Add this
-        },
-        body: JSON.stringify({
-          // Add this
-          image: imageData,
-          timestamp: new Date().toISOString(),
-        }),
-      });
-      if (response.ok) {
+      if (fetcher.data.ok) {
         alert("Drawing submitted successfully!");
         clearCanvas();
-      } else {
-        alert("Failed to submit drawing. Please try again.");
+        setName("");
+      } else if (fetcher.data.message) {
+        alert(fetcher.data.message);
       }
-    } catch (error) {
-      console.error("Error submitting drawing:", error);
-      alert("Error submitting drawing. Please try again.");
-    } finally {
-      setIsSubmitting(false);
     }
+  }, [fetcher.state, fetcher.data, clearCanvas]);
+
+  const handleSubmit = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (!name.trim()) {
+      alert("Please enter your name first!");
+      return;
+    }
+
+    const imageData = canvas.toDataURL("image/png");
+    fetcher.submit(
+      { image: imageData, name: name.trim() }, 
+      { method: "POST" }
+    );
   };
 
   return (
-    <div className="text-center p-4 bg-emerald-500 min-h-screen">
-      <h1 className="text-2xl text-white mb-4">
-        Hello, welcome to our home. Leave a message!
+    <div className="text-center p-4 bg-emerald-500 min-h-screen font-sans">
+      <h1 className="text-3xl text-white mb-6 font-bold tracking-tight">
+        Guestbook
       </h1>
 
-      <div className="inline-block">
+      <div className="inline-block bg-emerald-600 p-6 rounded-2xl shadow-2xl">
+        <div className="mb-4">
+          <input
+            type="text"
+            placeholder="Enter your name..."
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={isSubmitting}
+            className="w-full px-4 py-3 rounded-xl border-none focus:ring-4 focus:ring-emerald-400 outline-none text-emerald-900 font-bold placeholder-emerald-300 bg-white shadow-inner text-lg transition-all"
+          />
+        </div>
+
         <canvas
           ref={canvasRef}
-          width={600}
-          height={400}
-          onMouseDown={startDrawing}
-          onMouseMove={draw}
-          onMouseUp={stopDrawing}
-          onMouseLeave={stopDrawing}
-          onTouchStart={startDrawing}
-          onTouchMove={draw}
-          onTouchEnd={stopDrawing}
-          className="border-2 border-white bg-white cursor-crosshair max-w-full"
+          width={512}
+          height={512}
+          {...drawingHandlers}
+          className="border-4 border-white bg-white cursor-crosshair max-w-full rounded-xl shadow-inner active:shadow-none touch-none"
         />
-        <br />
-        <div className="mt-2 space-x-2">
+        
+        <div className="mt-6 flex justify-center gap-4">
           <button
             onClick={clearCanvas}
-            className="px-4 py-2 bg-white text-emerald-700 rounded hover:bg-gray-100"
+            disabled={isSubmitting}
+            className="px-10 py-3 bg-white text-emerald-700 font-bold rounded-xl hover:bg-emerald-50 active:scale-95 transition-all disabled:opacity-50 shadow-md"
           >
             Clear
           </button>
           <button
-            onClick={submitDrawing}
+            onClick={handleSubmit}
             disabled={isSubmitting}
-            className="px-4 py-2 bg-white text-emerald-700 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-10 py-3 bg-white text-emerald-700 font-bold rounded-xl hover:bg-emerald-50 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-md"
           >
             {isSubmitting ? "Submitting..." : "Submit Drawing"}
           </button>
