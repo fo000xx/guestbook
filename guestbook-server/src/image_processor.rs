@@ -44,5 +44,5 @@ fn save_drawing(
     let path = std::path::Path::new(folder).join(&filename);
     fs::write(&path, &image)?;
 
-    Ok(filename)
+    Ok(path.to_string_lossy().to_string())
 }
