@@ -68,6 +68,7 @@ export default function Home() {
   }, [fetcher.state, fetcher.data, clearCanvas]);
 
   const handleSubmit = () => {
+    if (isSubmitting) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     if (!name.trim()) {
